@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>Disciplina</title>
+<meta name="theme-color" content="#0c0e11" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/prop-types/prop-types.min.js"></script>
+<script src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>html,body{background:#0c0e11;margin:0}</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+
+// ==== ambiente standalone ====
+const { useState, useEffect, useRef, useMemo } = React;
+const { ResponsiveContainer, LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine } = Recharts;
+
+// storage: localStorage com a mesma interface do window.storage
+window.storage = {
+  async get(k) { const v = localStorage.getItem(k); return v === null ? null : { key: k, value: v }; },
+  async set(k, v) { localStorage.setItem(k, v); return { key: k, value: v }; },
+  async delete(k) { localStorage.removeItem(k); return { key: k, deleted: true }; },
+};
+
+// icones: shims leves no lugar do lucide-react
+const mkIcon = (glyph) => ({ size = 16, color = "currentColor", strokeWidth }) => (
+  <span style={{ fontSize: size, color, lineHeight: 1, display: "inline-block" }}>{glyph}</span>
+);
+const Flame = mkIcon("\u{1F525}");
+const Sun = mkIcon("\u2600\uFE0F");
+const Moon = mkIcon("\u{1F319}");
+const Zap = mkIcon("\u26A1");
+const Shield = mkIcon("\u{1F6E1}\uFE0F");
+const Brain = mkIcon("\u{1F9E0}");
+const Eye = mkIcon("\u{1F441}\uFE0F");
+const Heart = mkIcon("\u2764\uFE0F");
+const Dumbbell = mkIcon("\u{1F3CB}\uFE0F");
+const Wind = mkIcon("\u{1F32C}\uFE0F");
+const TrendingUp = mkIcon("\u{1F4C8}");
+const User = mkIcon("\u{1F464}");
+const ClipboardList = mkIcon("\u{1F4CB}");
+const Check = mkIcon("\u2713");
+const ChevronRight = mkIcon("\u203A");
+const RotateCcw = mkIcon("\u21BA");
+const Trophy = mkIcon("\u{1F3C6}");
+
+
+/* ============================== TOKENS ============================== */
+const C = {
+  bg: "#0c0e11", surface: "#14171c", surface2: "#191d24", line: "#262b33",
+  ember: "#c8502e", emberSoft: "#e07a52", brass: "#d9a441",
+  bone: "#e9e4d8", muted: "#8d876f", dim: "#5a5f66", ok: "#7da26b", bad: "#b0432f",
+};
+
+/* ============================ CONTENT DEFS =========================== */
+const ATTRS = [
+  { id: "dis", name: "Disciplina", icon: Shield, color: C.ember },
+  { id: "foc", name: "Foco", icon: Eye, color: C.brass },
+  { id: "vit", name: "Vitalidade", icon: Heart, color: "#a3554a" },
+  { id: "for", name: "Força", icon: Dumbbell, color: "#9a7b4f" },
+  { id: "int", name: "Inteligência", icon: Brain, color: "#6f8ea3" },
+  { id: "ser", name: "Serenidade", icon: Wind, color: "#7da26b" },
+];
+
+const MATINAL = [
+  { id: "m1", t: "Água — 500ml ao acordar", min: 2, xp: 10, a: { vit: 1 } },
+  { id: "m2", t: "Sol direto na pele", min: 8, xp: 15, a: { vit: 1, ser: 1 } },
+  { id: "m3", t: "Banho quente com final gelado (1–2 min de frio no fim)", min: 10, xp: 20, a: { vit: 1, dis: 1 } },
+  { id: "m4", t: "Respiração 4-4-4 ou meditação", min: 5, xp: 15, a: { ser: 1, foc: 1 } },
+  { id: "m5", t: "Café da manhã com proteína", min: 15, xp: 10, a: { vit: 1 } },
+  { id: "m6", t: "Arrumar a cama", min: 2, xp: 5, a: { dis: 1 } },
+  { id: "m7", t: "Premeditatio — risco do dia + resposta decidida", min: 3, xp: 15, a: { dis: 1, foc: 1 } },
+];
+
+const NOTURNO = [
+  { id: "n1", t: "Shutdown de telas rápidas / filtro azul", min: 0, xp: 15, a: { dis: 1 } },
+  { id: "n2", t: "Priming — deixar o amanhã engatilhado", min: 5, xp: 15, a: { foc: 1 } },
+  { id: "n3", t: "Banho quente", min: 10, xp: 10, a: { ser: 1 } },
+  { id: "n4", t: "Journaling com lente estoica", min: 10, xp: 20, a: { ser: 1, int: 1 } },
+  { id: "n5", t: "Leitura de travesseiro", min: 15, xp: 15, a: { int: 1, ser: 1 } },
+  { id: "n6", t: "Quarto frio, escuro, celular longe da cama", min: 2, xp: 10, a: { dis: 1 } },
+];
+
+const AVULSOS = [
+  { id: "a1", t: "Anki — zerar revisões do dia", min: 15, xp: 25, a: { int: 1, dis: 1 } },
+  { id: "a2", t: "Sessão de estudo (algoritmo completo)", min: 60, xp: 40, a: { int: 1, foc: 1 } },
+  { id: "a3", t: "Treino — academia ou funcional", min: 45, xp: 35, a: { for: 1, vit: 1 } },
+  { id: "a4", t: "3 litros de água no dia", min: 0, xp: 15, a: { vit: 1 } },
+  { id: "a5", t: "Dormi 7h+ na noite passada", min: 0, xp: 20, a: { vit: 1 } },
+  { id: "a6", t: "Atividade de domínio (aquarela, sim, jogo de profundidade)", min: 30, xp: 15, a: { ser: 1, foc: 1 } },
+];
+
+const RENUNCIAS = [
+  { id: "r1", t: "Sem vídeos curtos / scroll de feed", xp: 20, a: { dis: 1, foc: 1 } },
+  { id: "r2", t: "Redes sociais ≤ 30 min", xp: 15, a: { dis: 1 } },
+  { id: "r3", t: "Sem açúcar e junk food", xp: 15, a: { vit: 1 } },
+  { id: "r4", t: "Sem compra por impulso (regra do atraso em tudo)", xp: 15, a: { dis: 1 } },
+];
+
+const ESTUDO = [
+  { id: "e0", t: "Abertura — Anki: zerar as revisões do dia", min: 15, why: "Spaced repetition puro. Revisar antes de esquecer é o erro nº 1 apontado por aprovados quando falta. Inegociável." },
+  { id: "e1", t: "Recordação livre + lacunas — despejar tudo que lembra, sem consultar", min: 8, why: "Active recall: a prática com maior evidência da ciência da aprendizagem. A própria recordação expõe as lacunas." },
+  { id: "e2", t: "Aprofundamento dirigido — ler para preencher SÓ as lacunas expostas", min: 40, why: "Estudo dirigido rende mais que leitura passiva do zero. A etapa 1 te disse exatamente onde cavar." },
+  { id: "e3", t: "Alimentar o Anki — cards de pergunta-resposta com o que estudou", min: 10, why: "Cards de recuperação ativa (não de reconhecimento) forçam o cérebro a produzir a resposta." },
+  { id: "e4", t: "Exercícios intercalados — misturar subtemas, priorizar questões de banca", min: 20, why: "Interleaving fortalece a discriminação entre conceitos; questões de banca são o método de maior retorno citado por aprovados." },
+  { id: "e5", t: "Priming — deixar o próximo passo de amanhã engatilhado", min: 3, why: "Reduz o atrito de arranque do dia seguinte. Combate direto à procrastinação de início." },
+];
+
+const ALL_ITEMS = [...MATINAL, ...NOTURNO, ...AVULSOS, ...RENUNCIAS];
+const ITEM_BY_ID = Object.fromEntries(ALL_ITEMS.map((i) => [i.id, i]));
+
+/* ======================= PROTOCOLO DE NICOTINA ======================= */
+const D = (s) => new Date(s + "T12:00:00");
+const DAY1 = D("2026-08-01");
+const fmtISO = (d) => {
+  const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, "0"), dd = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${dd}`;
+};
+const daysBetween = (a, b) => Math.round((D(fmtISO(b)) - D(fmtISO(a))) / 86400000);
+
+function gumSlots(dateISO, grade) {
+  const d = D(dateISO);
+  if (d < DAY1) return null;
+  const w = Math.floor(daysBetween(DAY1, d) / 7) + 1; // semana 1..n
+  const A = {
+    1: ["Ao acordar — 2 mg", "11:30 — 2 mg", "16:00 — 2 mg", "20:30 — 2 mg"],
+    2: ["06:45 — 2 mg", "18:30 — 2 mg"],
+    3: ["06:45 — 2 mg (só se precisar)"],
+  };
+  const B = {
+    1: ["Ao acordar — 4 mg", "09:30 — 2 mg", "12:30 — 2 mg", "15:30 — 2 mg", "18:30 — 2 mg", "21:00 — 2 mg"],
+    2: ["Ao acordar — 4 mg", "12:30 — 2 mg", "18:30 — 2 mg", "21:00 — 2 mg"],
+    3: ["06:45 — 2 mg", "18:30 — 2 mg"],
+    4: ["06:45 — 2 mg (só se precisar)"],
+  };
+  const table = grade === "B" ? B : A;
+  return table[w] || null; // null => fase de reserva
+}
+
+function phaseInfo(dateISO) {
+  const d = D(dateISO);
+  if (d < D("2026-07-24")) return { key: "pre", label: "Fase 0 — Uso controlado", note: "Manter os dois marcadores intactos. Compra base até sexta 24/07." };
+  if (d < D("2026-07-29")) return { key: "pre", label: "Fase 0 — Uso controlado", note: "Cartelas compradas? A transição nunca acontece no vácuo." };
+  if (d < D("2026-07-31")) return { key: "check", label: "Checkpoint — 29/07", note: "Marcadores seguraram → Grade A. Uso matinal apareceu ou frequência subiu → Grade B." };
+  if (fmtISO(d) === "2026-07-31") return { key: "festa", label: "Balada da Velha Rita", note: "O pod morre na lixeira da festa, antes de ir embora. O ciclo fecha onde começou." };
+  if (fmtISO(d) === "2026-08-02") return { key: "critico", label: "Janela crítica — relógio de 30h", note: "A tarde do dia 2 é onde a porta abre. Atividade de domínio agendada, 4 mg ao alcance, zero perambulação." };
+  if (d >= DAY1) return { key: "pos", label: null, note: null };
+  return { key: "pre", label: "Fase 0", note: "" };
+}
+
+const REGRAS = [
+  { t: "Regra do atraso", d: "Nenhuma compra se decide sem 15 min de goma de 4 mg em uso. O pico da fissura dura 3–5 min e passa sozinho." },
+  { t: "Regra da saída", d: "Toda saída com álcool ou gente que fuma → 2 gomas de 4 mg no bolso. Bebida na mesa? Goma antes do primeiro gole." },
+  { t: "Regra de quinta a domingo", d: "Cartela de 4 mg junto nesses dias, com ou sem planos. As cinco compras nasceram na porta do fim de semana." },
+];
+
+/* ============================== STORAGE ============================== */
+const KEY = "disciplina-victor-v1";
+const FRESH = { xp: 0, attrs: { dis: 0, foc: 0, vit: 0, for: 0, int: 0, ser: 0 }, days: {}, grade: "A", oneoffs: {}, discreto: false };
+
+/* =============================== APP ================================ */
+function App() {
+  const [state, setState] = useState(null);
+  const [tab, setTab] = useState("hoje");
+  const [resetArmed, setResetArmed] = useState(false);
+  const [showIO, setShowIO] = useState(false);
+  const [ioText, setIoText] = useState("");
+  const saveT = useRef(null);
+  const todayISO = fmtISO(new Date());
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const r = await window.storage.get(KEY);
+        setState(r && r.value ? { ...FRESH, ...JSON.parse(r.value) } : { ...FRESH });
+      } catch {
+        setState({ ...FRESH });
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!state) return;
+    clearTimeout(saveT.current);
+    saveT.current = setTimeout(async () => {
+      try { await window.storage.set(KEY, JSON.stringify(state)); } catch (e) { console.error("save", e); }
+    }, 500);
+    return () => clearTimeout(saveT.current);
+  }, [state]);
+
+  const day = state?.days?.[todayISO] || { items: {}, gomas: {}, fumei: null, estudo: {} };
+
+  const patchDay = (patch) =>
+    setState((s) => ({ ...s, days: { ...s.days, [todayISO]: { ...(s.days[todayISO] || { items: {}, gomas: {}, fumei: null, estudo: {} }), ...patch } } }));
+
+  const toggleItem = (item) => {
+    const on = !day.items[item.id];
+    const items = { ...day.items, [item.id]: on };
+    if (!on) delete items[item.id];
+    patchDay({ items });
+    setState((s) => {
+      const attrs = { ...s.attrs };
+      Object.entries(item.a || {}).forEach(([k, v]) => { attrs[k] = Math.max(0, (attrs[k] || 0) + (on ? v : -v)); });
+      return { ...s, xp: Math.max(0, s.xp + (on ? item.xp : -item.xp)), attrs };
+    });
+  };
+
+  const toggleGoma = (slot) => {
+    const on = !day.gomas[slot];
+    const gomas = { ...day.gomas, [slot]: on };
+    if (!on) delete gomas[slot];
+    patchDay({ gomas });
+    setState((s) => ({ ...s, xp: Math.max(0, s.xp + (on ? 10 : -10)) }));
+  };
+
+  const setFumei = (val) => {
+    const prev = day.fumei;
+    patchDay({ fumei: val });
+    setState((s) => {
+      let xp = s.xp;
+      if (prev === false) xp -= 100;
+      if (val === false) xp += 100;
+      const attrs = { ...s.attrs };
+      if (prev === false) attrs.dis = Math.max(0, attrs.dis - 2);
+      if (val === false) attrs.dis += 2;
+      return { ...s, xp: Math.max(0, xp), attrs };
+    });
+  };
+
+  const toggleOneoff = (id) =>
+    setState((s) => ({ ...s, oneoffs: { ...s.oneoffs, [id]: !s.oneoffs[id] } }));
+
+  const toggleEstudo = (stepId) => {
+    const cur = day.estudo || {};
+    const on = !cur[stepId];
+    const estudo = { ...cur, [stepId]: on };
+    if (!on) delete estudo[stepId];
+    const wasFull = ESTUDO.every((e) => cur[e.id]);
+    const isFull = ESTUDO.every((e) => estudo[e.id]);
+    patchDay({ estudo });
+    setState((s) => {
+      let xp = s.xp + (on ? 10 : -10);
+      const attrs = { ...s.attrs };
+      if (!wasFull && isFull) { xp += 30; attrs.int += 1; attrs.foc += 1; }
+      if (wasFull && !isFull) { xp -= 30; attrs.int = Math.max(0, attrs.int - 1); attrs.foc = Math.max(0, attrs.foc - 1); }
+      return { ...s, xp: Math.max(0, xp), attrs };
+    });
+    if (!wasFull && isFull && !day.items["a2"]) toggleItem(ITEM_BY_ID["a2"]);
+  };
+
+  /* ---- derived ---- */
+  const level = state ? Math.floor(state.xp / 500) + 1 : 1;
+  const xpIn = state ? state.xp % 500 : 0;
+  const rank = level < 3 ? "E" : level < 5 ? "D" : level < 8 ? "C" : level < 12 ? "B" : level < 18 ? "A" : "S";
+
+  const dayPct = (rec) => {
+    if (!rec) return 0;
+    const done = Object.keys(rec.items || {}).length;
+    return Math.round((done / ALL_ITEMS.length) * 100);
+  };
+
+  const streaks = useMemo(() => {
+    if (!state) return { clean: 0, rotina: 0 };
+    let clean = 0, rotina = 0;
+    for (let i = 0; ; i++) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const iso = fmtISO(d);
+      const rec = state.days[iso];
+      if (D(iso) >= DAY1 && rec && rec.fumei === false) clean++;
+      else if (i > 0 || D(iso) >= DAY1) { if (!(i === 0 && (!rec || rec.fumei === null))) break; }
+      if (i > 400) break;
+    }
+    for (let i = 0; ; i++) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const rec = state.days[fmtISO(d)];
+      if (rec && dayPct(rec) >= 60) rotina++;
+      else { if (!(i === 0)) break; if (rec && dayPct(rec) < 60) break; if (!rec) break; }
+      if (i > 400) break;
+    }
+    return { clean, rotina };
+  }, [state, todayISO]);
+
+  const chartData = useMemo(() => {
+    if (!state) return [];
+    const out = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const iso = fmtISO(d);
+      const rec = state.days[iso];
+      let xp = 0;
+      if (rec) {
+        Object.keys(rec.items || {}).forEach((id) => { xp += ITEM_BY_ID[id]?.xp || 0; });
+        xp += Object.keys(rec.gomas || {}).length * 10;
+        if (rec.fumei === false) xp += 100;
+      }
+      out.push({ d: `${d.getDate()}/${d.getMonth() + 1}`, pct: dayPct(rec), xp });
+    }
+    return out;
+  }, [state, todayISO]);
+
+  if (!state)
+    return (
+      <div style={{ background: C.bg, color: C.muted }} className="min-h-screen flex items-center justify-center font-mono text-sm">
+        carregando registro…
+      </div>
+    );
+
+  const phase = phaseInfo(todayISO);
+  const slots = gumSlots(todayISO, state.grade);
+  const preDay1 = D(todayISO) < DAY1;
+  const dToDay1 = daysBetween(new Date(), DAY1);
+
+  /* ============================ UI PIECES ============================ */
+  const SectionTitle = ({ icon: Icon, children, right }) => (
+    <div className="flex items-center justify-between mt-6 mb-2">
+      <div className="flex items-center gap-2">
+        <Icon size={14} color={C.ember} />
+        <span className="text-xs font-bold tracking-widest uppercase" style={{ color: C.muted }}>{children}</span>
+      </div>
+      {right}
+    </div>
+  );
+
+  const CheckRow = ({ on, onClick, title, sub, accent }) => (
+    <button onClick={onClick} className="w-full flex items-center gap-3 px-3 py-3 rounded-lg mb-1.5 text-left transition-colors"
+      style={{ background: on ? "#1a2018" : C.surface, border: `1px solid ${on ? C.ok + "55" : C.line}` }}>
+      <span className="w-5 h-5 rounded flex items-center justify-center shrink-0"
+        style={{ border: `1.5px solid ${on ? C.ok : accent || C.dim}`, background: on ? C.ok : "transparent" }}>
+        {on && <Check size={13} color={C.bg} strokeWidth={3} />}
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm leading-snug" style={{ color: on ? C.muted : C.bone, textDecoration: on ? "line-through" : "none" }}>{title}</span>
+        {sub && <span className="block text-xs font-mono mt-0.5" style={{ color: C.dim }}>{sub}</span>}
+      </span>
+    </button>
+  );
+
+  const ritualBlock = (list, label, icon) => {
+    const done = list.filter((i) => day.items[i.id]).length;
+    return (
+      <>
+        <SectionTitle icon={icon} right={<span className="text-xs font-mono" style={{ color: done === list.length ? C.ok : C.dim }}>{done}/{list.length}</span>}>
+          {label}
+        </SectionTitle>
+        {list.map((i) => (
+          <CheckRow key={i.id} on={!!day.items[i.id]} onClick={() => toggleItem(i)} title={i.t}
+            sub={`${i.min ? i.min + " min · " : ""}+${i.xp} XP`} />
+        ))}
+      </>
+    );
+  };
+
+  /* =============================== TABS =============================== */
+  const Hoje = (
+    <>
+      {/* hero: a métrica de fundo */}
+      <div className="rounded-xl px-4 py-5 mb-1 relative overflow-hidden" style={{ background: C.surface, border: `1px solid ${C.line}` }}>
+        <div className="absolute inset-y-0 left-0 w-1" style={{ background: C.ember }} />
+        {preDay1 ? (
+          <>
+            <div className="text-xs font-bold tracking-widest uppercase" style={{ color: C.muted }}>Dia 1 — sábado, 01/08</div>
+            <div className="font-mono font-bold leading-none mt-2" style={{ color: C.bone, fontSize: 44 }}>D−{dToDay1}</div>
+            {!state.discreto && <div className="text-xs mt-2" style={{ color: C.dim }}>{phase.label} · {phase.note}</div>}
+          </>
+        ) : state.discreto ? (
+          <>
+            <div className="text-xs font-bold tracking-widest uppercase" style={{ color: C.muted }}>Constância</div>
+            <div className="font-mono font-bold leading-none mt-2" style={{ color: C.bone, fontSize: 44 }}>
+              {streaks.rotina}<span className="text-lg ml-2" style={{ color: C.muted }}>dias de sequência</span>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="text-xs font-bold tracking-widest uppercase" style={{ color: C.muted }}>A única métrica inegociável</div>
+            <div className="font-mono font-bold leading-none mt-2" style={{ color: C.bone, fontSize: 44 }}>
+              {streaks.clean}<span className="text-lg ml-2" style={{ color: C.muted }}>dias sem fumar</span>
+            </div>
+            <div className="flex gap-2 mt-3">
+              {[["Não fumei", false, C.ok], ["Fumei", true, C.bad]].map(([lb, v, col]) => (
+                <button key={lb} onClick={() => setFumei(v)} className="px-4 py-2 rounded-lg text-sm font-bold"
+                  style={{ background: day.fumei === v ? col : C.surface2, color: day.fumei === v ? C.bg : C.muted, border: `1px solid ${day.fumei === v ? col : C.line}` }}>
+                  {lb} hoje
+                </button>
+              ))}
+            </div>
+            {day.fumei === true && (
+              <div className="text-xs mt-3 leading-relaxed" style={{ color: C.muted }}>
+                Lapso é dado, não sentença. Descarte fora de casa hoje. Grade retomada amanhã, na semana em que estava.
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {ritualBlock(MATINAL, "Ritual matinal", Sun)}
+      {ritualBlock(AVULSOS, "Hábitos avulsos", Zap)}
+      {ritualBlock(RENUNCIAS, "Renúncias", Shield)}
+      {ritualBlock(NOTURNO, "Ritual noturno", Moon)}
+    </>
+  );
+
+  const Protocolo = (
+    <>
+      {phase.label && (
+        <div className="rounded-xl px-4 py-4 mb-4" style={{ background: C.surface, border: `1px solid ${phase.key === "critico" || phase.key === "festa" ? C.ember : C.line}` }}>
+          <div className="text-xs font-bold tracking-widest uppercase" style={{ color: C.ember }}>{phase.label}</div>
+          <div className="text-sm mt-1 leading-relaxed" style={{ color: C.bone }}>{phase.note}</div>
+        </div>
+      )}
+
+      {preDay1 ? (
+        <>
+          <SectionTitle icon={Flame}>Marcadores do dia</SectionTitle>
+          <CheckRow on={!!day.gomas["mk1"]} onClick={() => toggleGoma("mk1")} title="Manhã livre — nada nos 30 min pós-despertar" sub="marcador nº 1 de dependência baixa" />
+          <CheckRow on={!!day.gomas["mk2"]} onClick={() => toggleGoma("mk2")} title="Frequência estável — sem escalada hoje" sub="marcador nº 2" />
+
+          <SectionTitle icon={ClipboardList}>Tarefas únicas</SectionTitle>
+          <CheckRow on={!!state.oneoffs.compra} onClick={() => toggleOneoff("compra")} title="Compra base — 1 cartela 2 mg + 1 cartela 4 mg" sub="até sexta 24/07, com o pod ainda vivo" />
+          <CheckRow on={!!state.oneoffs.descarte} onClick={() => toggleOneoff("descarte")} title="Descarte do pod na lixeira da festa" sub="sexta 31/07 — Balada da Velha Rita" />
+
+          <SectionTitle icon={TrendingUp}>Checkpoint 29/07 — escolha da grade</SectionTitle>
+          <div className="flex gap-2 mb-2">
+            {["A", "B"].map((g) => (
+              <button key={g} onClick={() => setState((s) => ({ ...s, grade: g }))} className="flex-1 px-3 py-3 rounded-lg text-left"
+                style={{ background: state.grade === g ? "#241812" : C.surface, border: `1px solid ${state.grade === g ? C.ember : C.line}` }}>
+                <div className="text-sm font-bold" style={{ color: state.grade === g ? C.emberSoft : C.bone }}>Grade {g}</div>
+                <div className="text-xs mt-0.5" style={{ color: C.dim }}>{g === "A" ? "marcadores intactos — leve, só 2 mg" : "dependência subiu — 4 mg matinal"}</div>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          <SectionTitle icon={Flame} right={<span className="text-xs font-mono" style={{ color: C.dim }}>Grade {state.grade} · semana {Math.floor(daysBetween(DAY1, new Date()) / 7) + 1}</span>}>
+            Gomas de hoje
+          </SectionTitle>
+          {slots ? slots.map((s) => (
+            <CheckRow key={s} on={!!day.gomas[s]} onClick={() => toggleGoma(s)} title={s} sub="mastigar até formigar → estacionar na bochecha → repetir por 30 min" />
+          )) : (
+            <div className="text-sm px-3 py-3 rounded-lg" style={{ background: C.surface, border: `1px solid ${C.line}`, color: C.muted }}>
+              Fase de reserva: sem grade programada. Cartela de 4 mg no bolso de quinta a domingo e em toda saída.
+            </div>
+          )}
+          <div className="text-xs mt-2 px-1" style={{ color: C.dim }}>Nada ácido (café, refri, cerveja) 15 min antes e durante.</div>
+        </>
+      )}
+
+      <SectionTitle icon={Shield}>As três regras permanentes</SectionTitle>
+      {REGRAS.map((r) => (
+        <div key={r.t} className="rounded-lg px-3 py-3 mb-1.5" style={{ background: C.surface, border: `1px solid ${C.line}` }}>
+          <div className="text-sm font-bold" style={{ color: C.emberSoft }}>{r.t}</div>
+          <div className="text-xs mt-1 leading-relaxed" style={{ color: C.muted }}>{r.d}</div>
+        </div>
+      ))}
+    </>
+  );
+
+  const estudoDone = ESTUDO.filter((e) => (day.estudo || {})[e.id]).length;
+  const Estudo = (
+    <>
+      <div className="rounded-xl px-4 py-4 mb-3" style={{ background: C.surface, border: `1px solid ${C.line}` }}>
+        <div className="text-xs font-bold tracking-widest uppercase" style={{ color: C.ember }}>O algoritmo — sessão de hoje</div>
+        <div className="text-sm mt-1 leading-relaxed" style={{ color: C.muted }}>
+          Seu método, refinado pela ciência da aprendizagem. Sessão completa = hábito de estudo marcado + bônus de XP.
+        </div>
+        <div className="text-xs font-mono mt-2" style={{ color: estudoDone === ESTUDO.length ? C.ok : C.dim }}>{estudoDone}/{ESTUDO.length} etapas · ~96 min + intervalo</div>
+      </div>
+      {ESTUDO.map((e, i) => (
+        <button key={e.id} onClick={() => toggleEstudo(e.id)} className="w-full text-left rounded-lg px-3 py-3 mb-1.5 transition-colors"
+          style={{ background: (day.estudo || {})[e.id] ? "#1a2018" : C.surface, border: `1px solid ${(day.estudo || {})[e.id] ? C.ok + "55" : C.line}` }}>
+          <div className="flex items-center gap-3">
+            <span className="w-5 h-5 rounded flex items-center justify-center shrink-0"
+              style={{ border: `1.5px solid ${(day.estudo || {})[e.id] ? C.ok : C.dim}`, background: (day.estudo || {})[e.id] ? C.ok : "transparent" }}>
+              {(day.estudo || {})[e.id] && <Check size={13} color={C.bg} strokeWidth={3} />}
+            </span>
+            <span className="flex-1 text-sm leading-snug" style={{ color: (day.estudo || {})[e.id] ? C.muted : C.bone }}>
+              <span className="font-mono text-xs mr-2" style={{ color: C.brass }}>{String(i).padStart(2, "0")}</span>{e.t}
+            </span>
+            <span className="text-xs font-mono shrink-0" style={{ color: C.dim }}>{e.min}m</span>
+          </div>
+          <div className="text-xs mt-2 leading-relaxed pl-8" style={{ color: C.dim }}>Por quê: {e.why}</div>
+        </button>
+      ))}
+      <div className="rounded-lg px-3 py-3 mt-2" style={{ background: C.surface, border: `1px solid ${C.line}` }}>
+        <div className="text-sm font-bold" style={{ color: C.emberSoft }}>Regras do método</div>
+        <div className="text-xs mt-1 leading-relaxed" style={{ color: C.muted }}>
+          Intervalo real de 10–15 min entre matérias (levantar da cadeira — consolidação é parte do método, não preguiça).
+          Duas matérias por dia = interleaving no nível do dia. Regra da Fila: perdeu ontem → estuda o atrasado primeiro,
+          protege o spaced repetition de virar acúmulo. Errei, entendi, ajustei.
+        </div>
+      </div>
+    </>
+  );
+
+  const Evolucao = (
+    <>
+      <div className="grid grid-cols-2 gap-2 mb-4">
+        {[
+          ["Streak sem fumar", streaks.clean + "d", Flame],
+          ["Streak de rotina ≥60%", streaks.rotina + "d", TrendingUp],
+        ].map(([lb, v, Ic]) => (
+          <div key={lb} className="rounded-xl px-3 py-3" style={{ background: C.surface, border: `1px solid ${C.line}` }}>
+            <Ic size={14} color={C.ember} />
+            <div className="font-mono font-bold text-2xl mt-1" style={{ color: C.bone }}>{v}</div>
+            <div className="text-xs mt-0.5" style={{ color: C.dim }}>{lb}</div>
+          </div>
+        ))}
+      </div>
+
+      <SectionTitle icon={TrendingUp}>Conclusão diária — 14 dias (%)</SectionTitle>
+      <div className="rounded-xl p-2" style={{ background: C.surface, border: `1px solid ${C.line}` }}>
+        <ResponsiveContainer width="100%" height={180}>
+          <LineChart data={chartData} margin={{ top: 8, right: 8, left: -22, bottom: 0 }}>
+            <CartesianGrid stroke={C.line} strokeDasharray="3 3" />
+            <XAxis dataKey="d" tick={{ fill: C.dim, fontSize: 10 }} tickLine={false} axisLine={{ stroke: C.line }} />
+            <YAxis domain={[0, 100]} tick={{ fill: C.dim, fontSize: 10 }} tickLine={false} axisLine={false} />
+            <Tooltip contentStyle={{ background: C.surface2, border: `1px solid ${C.line}`, borderRadius: 8, color: C.bone, fontSize: 12 }} />
+            <ReferenceLine y={60} stroke={C.brass} strokeDasharray="4 4" />
+            <Line type="monotone" dataKey="pct" stroke={C.ember} strokeWidth={2} dot={{ r: 2.5, fill: C.ember }} />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+
+      <SectionTitle icon={Zap}>XP por dia — 14 dias</SectionTitle>
+      <div className="rounded-xl p-2" style={{ background: C.surface, border: `1px solid ${C.line}` }}>
+        <ResponsiveContainer width="100%" height={160}>
+          <BarChart data={chartData} margin={{ top: 8, right: 8, left: -22, bottom: 0 }}>
+            <CartesianGrid stroke={C.line} strokeDasharray="3 3" />
+            <XAxis dataKey="d" tick={{ fill: C.dim, fontSize: 10 }} tickLine={false} axisLine={{ stroke: C.line }} />
+            <YAxis tick={{ fill: C.dim, fontSize: 10 }} tickLine={false} axisLine={false} />
+            <Tooltip contentStyle={{ background: C.surface2, border: `1px solid ${C.line}`, borderRadius: 8, color: C.bone, fontSize: 12 }} />
+            <Bar dataKey="xp" fill={C.brass} radius={[3, 3, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+
+      <SectionTitle icon={User}>Atributos</SectionTitle>
+      <div className="rounded-xl px-3 py-3" style={{ background: C.surface, border: `1px solid ${C.line}` }}>
+        {ATTRS.map((a) => {
+          const v = Math.min(100, state.attrs[a.id] || 0);
+          const Ic = a.icon;
+          return (
+            <div key={a.id} className="mb-3 last:mb-0">
+              <div className="flex items-center justify-between mb-1">
+                <span className="flex items-center gap-2 text-sm" style={{ color: C.bone }}><Ic size={13} color={a.color} />{a.name}</span>
+                <span className="font-mono text-xs" style={{ color: C.muted }}>{v}/100</span>
+              </div>
+              <div className="h-1.5 rounded-full" style={{ background: C.surface2 }}>
+                <div className="h-1.5 rounded-full transition-all" style={{ width: v + "%", background: a.color }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+
+  const Perfil = (
+    <>
+      <div className="rounded-xl px-4 py-5 mb-4 flex items-center gap-4" style={{ background: C.surface, border: `1px solid ${C.line}` }}>
+        <div className="w-14 h-14 rounded-xl flex items-center justify-center font-mono font-bold text-2xl"
+          style={{ background: "#241812", border: `1px solid ${C.ember}`, color: C.emberSoft }}>{rank}</div>
+        <div className="flex-1">
+          <div className="font-bold" style={{ color: C.bone }}>Victor Cecche</div>
+          <div className="text-xs font-mono" style={{ color: C.muted }}>Level {level} · Rank {rank} · {state.xp} XP total</div>
+          <div className="h-1.5 rounded-full mt-2" style={{ background: C.surface2 }}>
+            <div className="h-1.5 rounded-full" style={{ width: (xpIn / 500) * 100 + "%", background: C.ember }} />
+          </div>
+          <div className="text-xs font-mono mt-1" style={{ color: C.dim }}>{xpIn}/500 para o Level {level + 1}</div>
+        </div>
+      </div>
+
+      <div className="rounded-xl px-4 py-4 mb-4" style={{ background: C.surface, border: `1px solid ${C.line}` }}>
+        <div className="flex items-center gap-2 mb-2"><Trophy size={14} color={C.brass} /><span className="text-xs font-bold tracking-widest uppercase" style={{ color: C.muted }}>Registro</span></div>
+        <div className="text-sm" style={{ color: C.bone }}>{Object.keys(state.days).length} dias registrados</div>
+        <div className="text-xs mt-1" style={{ color: C.dim }}>Sistema não-binário: um dia imperfeito é dado, não fracasso. A métrica que importa é frequência ao longo de semanas.</div>
+      </div>
+
+      <button onClick={() => setState((s) => ({ ...s, discreto: !s.discreto }))}
+        className="w-full flex items-center justify-between px-4 py-3 rounded-lg mb-2 text-sm"
+        style={{ background: C.surface, border: `1px solid ${state.discreto ? C.brass : C.line}`, color: C.bone }}>
+        <span>Modo discreto <span className="text-xs" style={{ color: C.dim }}>(oculta o módulo sensível)</span></span>
+        <span className="font-mono text-xs font-bold" style={{ color: state.discreto ? C.brass : C.dim }}>{state.discreto ? "ATIVO" : "OFF"}</span>
+      </button>
+
+      <button onClick={() => { setShowIO(!showIO); setIoText(showIO ? "" : JSON.stringify(state)); }}
+        className="w-full px-4 py-3 rounded-lg mb-2 text-sm text-left"
+        style={{ background: C.surface, border: `1px solid ${C.line}`, color: C.bone }}>
+        Backup — exportar / importar dados
+      </button>
+      {showIO && (
+        <div className="mb-3">
+          <textarea value={ioText} onChange={(e) => setIoText(e.target.value)} rows={4}
+            className="w-full rounded-lg p-2 text-xs font-mono"
+            style={{ background: C.surface2, border: `1px solid ${C.line}`, color: C.muted }} />
+          <div className="flex gap-2 mt-1">
+            <button onClick={() => { try { const parsed = JSON.parse(ioText); setState({ ...FRESH, ...parsed }); setShowIO(false); } catch { alert("JSON inválido"); } }}
+              className="flex-1 py-2 rounded-lg text-xs font-bold" style={{ background: C.ember, color: C.bg }}>Importar este texto</button>
+          </div>
+          <div className="text-xs mt-1" style={{ color: C.dim }}>Exportar: selecione e copie o texto acima. Guarde fora daqui. Ele restaura tudo em um app novo.</div>
+        </div>
+      )}
+
+      <button onClick={() => { if (resetArmed) { setState({ ...FRESH }); setResetArmed(false); } else setResetArmed(true); }}
+        className="w-full flex items-center justify-center gap-2 px-3 py-3 rounded-lg text-sm font-bold"
+        style={{ background: resetArmed ? C.bad : C.surface, color: resetArmed ? C.bone : C.dim, border: `1px solid ${resetArmed ? C.bad : C.line}` }}>
+        <RotateCcw size={14} />{resetArmed ? "Confirmar: apagar TODO o histórico" : "Zerar dados"}
+      </button>
+      {resetArmed && <button onClick={() => setResetArmed(false)} className="w-full mt-2 text-xs" style={{ color: C.dim }}>cancelar</button>}
+    </>
+  );
+
+  const tabs = [
+    { id: "hoje", label: "Hoje", icon: Sun, view: Hoje },
+    { id: "estudo", label: "Estudo", icon: Brain, view: Estudo },
+    ...(state.discreto ? [] : [{ id: "prot", label: "Protocolo", icon: Flame, view: Protocolo }]),
+    { id: "evo", label: "Evolução", icon: TrendingUp, view: Evolucao },
+    { id: "perfil", label: "Perfil", icon: User, view: Perfil },
+  ];
+  const active = tabs.find((t) => t.id === tab) || tabs[0];
+  const todayDone = Object.keys(day.items).length;
+
+  return (
+    <div style={{ background: C.bg, minHeight: "100vh", color: C.bone }} className="font-sans">
+      {/* header */}
+      <div className="px-4 pt-5 pb-3 sticky top-0 z-10" style={{ background: C.bg + "f2", borderBottom: `1px solid ${C.line}`, backdropFilter: "blur(8px)" }}>
+        <div className="flex items-center justify-between max-w-md mx-auto">
+          <div>
+            <div className="font-bold tracking-[0.3em] text-sm" style={{ color: C.bone }}>DISCIPLINA</div>
+            <div className="text-xs font-mono mt-0.5" style={{ color: C.dim }}>
+              {new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" })}
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="font-mono text-xs" style={{ color: C.muted }}>LV {level} · {rank}</div>
+            <div className="font-mono text-xs mt-0.5" style={{ color: C.brass }}>{todayDone}/{ALL_ITEMS.length} hoje</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="px-4 pb-28 pt-3 max-w-md mx-auto">{active.view}</div>
+
+      {/* tab bar */}
+      <div className="fixed bottom-0 inset-x-0 z-10" style={{ background: C.surface, borderTop: `1px solid ${C.line}` }}>
+        <div className="max-w-md mx-auto flex">
+          {tabs.map((t) => {
+            const Ic = t.icon; const on = t.id === tab;
+            return (
+              <button key={t.id} onClick={() => setTab(t.id)} className="flex-1 flex flex-col items-center gap-1 py-3">
+                <Ic size={18} color={on ? C.ember : C.dim} />
+                <span className="text-[10px] font-bold tracking-wider uppercase" style={{ color: on ? C.bone : C.dim }}>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
